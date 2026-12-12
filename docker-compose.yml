@@ -28,7 +28,7 @@ services:
     command: ["onlineconfig"]
     environment:
       ONLINECONFIG_PORT: "8080"
-      ONLINECONFIG_PUBLIC_ADDRESS: ${ONLINECONFIG_PUBLIC_ADDRESS:-${ACB_RDV_PUBLIC_ADDRESS:-127.0.0.1}}
+      ONLINECONFIG_PUBLIC_ADDRESS: ${ONLINECONFIG_PUBLIC_ADDRESS:-127.0.0.1}
       ONLINECONFIG_ACB_PORT: ${ACB_RDV_AUTH_PORT:-21030}
       ONLINECONFIG_ACB_ADDRESS: ${ONLINECONFIG_ACB_ADDRESS:-}
       ONLINECONFIG_ACR_PORT: ${ONLINECONFIG_ACR_PORT:-21040}
@@ -55,8 +55,8 @@ services:
     command: ["acb_rdv"]
     network_mode: host
     env_file:
-      - path: .env
-        required: false
+      - .env
+        #        required: false
     environment:
       ACB_RDV_BACKEND: anapi
       # Until the CXB library exists: serve a prebuilt .cxb from ./data.
