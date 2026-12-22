@@ -64,6 +64,23 @@ class FriendsProtocol(Protocol):
         result = await self.ctx.storage.add_friend_request(client.pid, invitee.pid, details)
         if result == RelResult.USER_BLOCKED:
             raise RMCError(QError.Friends_CannotAddBlacklistedPlayer)
+        if result == RelResult.FAILED:
+            # a request already exists for this pair; if the invitee sent it to us,
+            # asking them back means yes: accept theirs instead of doing nothing
+            accepted = await self.ctx.storage.accept_friend(invitee.pid, client.pid, details)
+            if accepted == RelResult.SUCCEEDED:
+                log.info("%s answered %s's pending request with their own: now friends", client, invitee_name)
+
+                def notify_friends() -> None:
+                    target = self.ctx.online(invitee.pid)
+                    if target is not None:
+                        notif.friend_invite_accepted(self.ctx, target, client.pid, client.name)
+                        notif.friend_status_changed(self.ctx, client, target.pid, target.name, True)
+                        notif.friend_status_changed(self.ctx, target, client.pid, client.name, True)
+
+                call.after(notify_friends)
+                return RelationshipData(invitee.pid, invitee_name, RelationshipType.FRIEND, details,
+                                        1 if self.ctx.online(invitee.pid) else 0)
 
         def notify_invitee() -> None:
             target = self.ctx.online(invitee.pid)
@@ -145,6 +162,14 @@ class FriendsProtocol(Protocol):
         except ValueError:
             return self.ctx.writer().u32(0)
         relationships = await self.ctx.storage.get_relationships(client.pid, wanted)
+        if wanted != RelationshipType.FRIEND:
+            # a pending or blocked relationship has a direction: the plain list is the
+            # requests this player sent (or the players they blocked), the reversed
+            # list the requests sent to them. Without this an outgoing request also
+            # came back as an incoming invite that could never be accepted.
+            relationships = [r for r in relationships
+                             if (r.requestee if reversed_ else r.requester) == client.pid]
+        log.info("%s GetDetailedList type=%d reversed=%s -> %d", client, rel_type, reversed_, len(relationships))
         friends: list[tuple[FriendData, bool]] = []
         to_notify = []
         for rel in relationships:
