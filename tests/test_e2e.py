@@ -164,6 +164,39 @@ async def test_friend_request_notifies_online_invitee(env):
     assert fr.u32() == 1 and fr.u32() == 10002
 
 
+def friend_pids(reply) -> list[int]:
+    r = Reader(reply.body)
+    pids = []
+    for _ in range(r.u32()):
+        pids.append(r.u32())
+        r.string(), r.u8(), r.u32(), r.string()
+    return pids
+
+
+async def test_pending_lists_follow_request_direction(env):
+    server, storage, login, _ = env
+    alice = await login("Alice", "pw-a")
+    bob = await login("Bob", "pw-b")
+    await alice.call(0x14, 4, Writer().string("Bob").u32(0).string("Alice").bytes())
+    # Alice sent it: in her plain pending list, not in her reversed (received) one
+    assert friend_pids(await alice.call(0x14, 12, Writer().u8(2).bool(False).bytes())) == [10002]
+    assert friend_pids(await alice.call(0x14, 12, Writer().u8(2).bool(True).bytes())) == []
+    # Bob received it
+    assert friend_pids(await bob.call(0x14, 12, Writer().u8(2).bool(False).bytes())) == []
+    assert friend_pids(await bob.call(0x14, 12, Writer().u8(2).bool(True).bytes())) == [10001]
+
+
+async def test_crossed_requests_become_friends(env):
+    server, storage, login, _ = env
+    alice = await login("Alice", "pw-a")
+    bob = await login("Bob", "pw-b")
+    await alice.call(0x14, 4, Writer().string("Bob").u32(0).string("Alice").bytes())
+    reply = await bob.call(0x14, 4, Writer().string("Alice").u32(0).string("Bob").bytes())
+    assert reply.success
+    assert await storage.get_relationships(10001, RelationshipType.PENDING) == []
+    assert friend_pids(await alice.call(0x14, 12, Writer().u8(1).bool(False).bytes())) == [10002]
+
+
 async def test_logout_notifies_friends(env):
     server, storage, login, _ = env
     alice = await login("Alice", "pw-a")
